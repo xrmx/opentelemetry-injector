@@ -6,6 +6,7 @@ pub const alloc = @import("allocator.zig");
 pub const config = @import("config.zig");
 pub const dotnet = @import("dotnet.zig");
 pub const jvm = @import("jvm.zig");
+pub const libc = @import("libc.zig");
 pub const node_js = @import("node_js.zig");
 pub const print = @import("print.zig");
 pub const print_test = @import("print_test.zig");
