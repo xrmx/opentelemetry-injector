@@ -7,6 +7,7 @@ const config = @import("config.zig");
 const dotnet = @import("dotnet.zig");
 const jvm = @import("jvm.zig");
 const node_js = @import("node_js.zig");
+const python = @import("python.zig");
 const print = @import("print.zig");
 const res_attrs = @import("resource_attributes.zig");
 const types = @import("types.zig");
@@ -30,6 +31,8 @@ var modified_java_tool_options_value_calculated = false;
 var modified_java_tool_options_value: ?types.NullTerminatedString = null;
 var modified_node_options_value_calculated = false;
 var modified_node_options_value: ?types.NullTerminatedString = null;
+var modified_pythonpath_value_calculated = false;
+var modified_pythonpath_value: ?types.NullTerminatedString = null;
 var modified_otel_resource_attributes_value_calculated = false;
 var modified_otel_resource_attributes_value: ?types.NullTerminatedString = null;
 
@@ -104,6 +107,18 @@ fn getEnvValue(name: [:0]const u8, configuration: config.InjectorConfiguration) 
             modified_node_options_value_calculated = true;
         }
         if (modified_node_options_value) |updated_value| {
+            return updated_value;
+        }
+    } else if (std.mem.eql(u8, name, python.pythonpath_env_var_name)) {
+        if (!modified_pythonpath_value_calculated) {
+            modified_pythonpath_value =
+                python.checkPythonAutoInstrumentationAgentAndGetModifiedPythonpathValue(
+                    original_value,
+                    configuration,
+                );
+            modified_pythonpath_value_calculated = true;
+        }
+        if (modified_pythonpath_value) |updated_value| {
             return updated_value;
         }
     } else if (std.mem.eql(u8, name, "CORECLR_ENABLE_PROFILING")) {

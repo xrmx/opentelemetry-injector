@@ -15,20 +15,24 @@ const max_line_length = 8192;
 const dotnet_path_key = "dotnet_auto_instrumentation_agent_path_prefix";
 const jvm_path_key = "jvm_auto_instrumentation_agent_path";
 const nodejs_path_key = "nodejs_auto_instrumentation_agent_path";
+const python_path_key = "python_auto_instrumentation_agent_path_prefix";
 
 const dotnet_path_env_var = "DOTNET_AUTO_INSTRUMENTATION_AGENT_PATH_PREFIX";
 const jvm_path_env_var = "JVM_AUTO_INSTRUMENTATION_AGENT_PATH";
 const nodejs_path_env_var = "NODEJS_AUTO_INSTRUMENTATION_AGENT_PATH";
+const python_path_env_var = "PYTHON_AUTO_INSTRUMENTATION_AGENT_PATH_PREFIX";
 
 pub const InjectorConfiguration = struct {
     dotnet_auto_instrumentation_agent_path_prefix: []u8,
     jvm_auto_instrumentation_agent_path: []u8,
     nodejs_auto_instrumentation_agent_path: []u8,
+    python_auto_instrumentation_agent_path_prefix: []u8,
 };
 
 const default_dotnet_auto_instrumentation_agent_path_prefix = "/__otel_auto_instrumentation/dotnet";
 const default_jvm_auto_instrumentation_agent_path = "/__otel_auto_instrumentation/jvm/opentelemetry-javaagent.jar";
 const default_nodejs_auto_instrumentation_agent_path = "/__otel_auto_instrumentation/node_js/node_modules/@opentelemetry-js/otel/instrument";
+const default_python_auto_instrumentation_agent_path_prefix = "/__otel_auto_instrumentation/python";
 
 var cached_configuration_optional: ?InjectorConfiguration = null;
 
@@ -57,6 +61,7 @@ fn createDefaultConfiguration() InjectorConfiguration {
                 .dotnet_auto_instrumentation_agent_path_prefix = "",
                 .jvm_auto_instrumentation_agent_path = "",
                 .nodejs_auto_instrumentation_agent_path = "",
+                .python_auto_instrumentation_agent_path_prefix = "",
             };
         };
     const jvm_default =
@@ -66,6 +71,7 @@ fn createDefaultConfiguration() InjectorConfiguration {
                 .dotnet_auto_instrumentation_agent_path_prefix = "",
                 .jvm_auto_instrumentation_agent_path = "",
                 .nodejs_auto_instrumentation_agent_path = "",
+                .python_auto_instrumentation_agent_path_prefix = "",
             };
         };
     const nodejs_default =
@@ -75,6 +81,17 @@ fn createDefaultConfiguration() InjectorConfiguration {
                 .dotnet_auto_instrumentation_agent_path_prefix = "",
                 .jvm_auto_instrumentation_agent_path = "",
                 .nodejs_auto_instrumentation_agent_path = "",
+                .python_auto_instrumentation_agent_path_prefix = "",
+            };
+        };
+    const python_default =
+        std.fmt.allocPrint(alloc.page_allocator, "{s}", .{default_python_auto_instrumentation_agent_path_prefix}) catch |err| {
+            print.printError("Cannot allocate memory for the default injector configuration: {}", .{err});
+            return InjectorConfiguration{
+                .dotnet_auto_instrumentation_agent_path_prefix = "",
+                .jvm_auto_instrumentation_agent_path = "",
+                .nodejs_auto_instrumentation_agent_path = "",
+                .python_auto_instrumentation_agent_path_prefix = "",
             };
         };
 
@@ -82,6 +99,7 @@ fn createDefaultConfiguration() InjectorConfiguration {
         .dotnet_auto_instrumentation_agent_path_prefix = dotnet_default,
         .jvm_auto_instrumentation_agent_path = jvm_default,
         .nodejs_auto_instrumentation_agent_path = nodejs_default,
+        .python_auto_instrumentation_agent_path_prefix = python_default,
     };
 }
 
@@ -159,6 +177,10 @@ test "readConfigurationFile: file does not exist" {
         default_nodejs_auto_instrumentation_agent_path,
         configuration.nodejs_auto_instrumentation_agent_path,
     );
+    try testing.expectEqualStrings(
+        default_python_auto_instrumentation_agent_path_prefix,
+        configuration.python_auto_instrumentation_agent_path_prefix,
+    );
 }
 
 test "readConfigurationFile: empty file" {
@@ -184,6 +206,10 @@ test "readConfigurationFile: empty file" {
         default_nodejs_auto_instrumentation_agent_path,
         configuration.nodejs_auto_instrumentation_agent_path,
     );
+    try testing.expectEqualStrings(
+        default_python_auto_instrumentation_agent_path_prefix,
+        configuration.python_auto_instrumentation_agent_path_prefix,
+    );
 }
 
 test "readConfigurationFile: all configuration values" {
@@ -207,6 +233,10 @@ test "readConfigurationFile: all configuration values" {
     try testing.expectEqualStrings(
         "/custom/path/to/node_js/node_modules/@opentelemetry-js/otel/instrument",
         configuration.nodejs_auto_instrumentation_agent_path,
+    );
+    try testing.expectEqualStrings(
+        "/custom/path/to/python/instrumentation",
+        configuration.python_auto_instrumentation_agent_path_prefix,
     );
 }
 
@@ -232,6 +262,10 @@ test "readConfigurationFile: all configuration values plus whitespace and commen
         "/custom/path/to/node_js/node_modules/@opentelemetry-js/otel/instrument",
         configuration.nodejs_auto_instrumentation_agent_path,
     );
+    try testing.expectEqualStrings(
+        "/custom/path/to/python/instrumentation",
+        configuration.python_auto_instrumentation_agent_path_prefix,
+    );
 }
 
 test "readConfigurationFile: does not parse overly long lines" {
@@ -255,6 +289,10 @@ test "readConfigurationFile: does not parse overly long lines" {
     try testing.expectEqualStrings(
         default_nodejs_auto_instrumentation_agent_path,
         configuration.nodejs_auto_instrumentation_agent_path,
+    );
+    try testing.expectEqualStrings(
+        default_python_auto_instrumentation_agent_path_prefix,
+        configuration.python_auto_instrumentation_agent_path_prefix,
     );
 }
 
@@ -290,6 +328,9 @@ fn parseLine(line: []u8, cfg_file_path: []const u8, configuration: *InjectorConf
             return true;
         } else if (std.mem.eql(u8, key, nodejs_path_key)) {
             configuration.nodejs_auto_instrumentation_agent_path = value;
+            return true;
+        } else if (std.mem.eql(u8, key, python_path_key)) {
+            configuration.python_auto_instrumentation_agent_path_prefix = value;
             return true;
         } else {
             print.printError("ignoring unknown configuration key in {s}: {s}={s}", .{ cfg_file_path, key, value });
@@ -452,5 +493,13 @@ fn readConfigurationFromEnvironment(configuration: *InjectorConfiguration) void 
             return;
         };
         configuration.nodejs_auto_instrumentation_agent_path = nodejs_value;
+    }
+    if (std.posix.getenv(python_path_env_var)) |value| {
+        const trimmed_value = std.mem.trim(u8, value, " \t\r\n");
+        const python_value = std.fmt.allocPrint(alloc.page_allocator, "{s}", .{trimmed_value}) catch |err| {
+            print.printError("Cannot allocate memory to read the injector configuration from the environment: {}", .{err});
+            return;
+        };
+        configuration.python_auto_instrumentation_agent_path_prefix = python_value;
     }
 }

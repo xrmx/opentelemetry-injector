@@ -8,6 +8,7 @@ pub const dotnet = @import("dotnet.zig");
 pub const jvm = @import("jvm.zig");
 pub const libc = @import("libc.zig");
 pub const node_js = @import("node_js.zig");
+pub const python = @import("python.zig");
 pub const print = @import("print.zig");
 pub const print_test = @import("print_test.zig");
 pub const res_attrs = @import("resource_attributes.zig");
